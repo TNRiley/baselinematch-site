@@ -12,6 +12,7 @@ public/                  ← everything in here is the website
   hero/index.html        animated dark hero, preview only (not linked, noindex) → baselinematch.com/hero/
   hero2/index.html       slower v2: full game, head-to-head, one trend at a time (preview, noindex) → /hero2/
   hero3/index.html       v3: winner-name pop, opponent error breakdown, simpler trend cards (preview, noindex) → /hero3/
+  hero4/index.html       v4: trends stack back-to-front, boxless stat list and error breakdown (preview, noindex) → /hero4/
   assets/site.css        all styling (colors/fonts at the top)
   assets/img/            app screenshots + icon
   privacy-policy/, privacy.html, help/, contact/, play/

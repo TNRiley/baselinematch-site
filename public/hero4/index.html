@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baseline Metrics — Every Point Tells a Story</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Point-by-point tennis tracking, live scoring, and multi-match trend analytics—from phone or watch.">
+<style>
+/* ==========================================================================
+   Baseline Metrics — animated hero, v2 (slower, story-led)
+   One self-contained file: no fonts, libraries or images are loaded.
+   One clock in the <script> drives everything; only transform/opacity animate.
+   ========================================================================== */
+
+:root {
+  --bg: #0B0F17;
+  --bg-2: #0E1420;
+  --lime: #D4FF00;   /* the user (Rivera), highlights, trend line */
+  --cyan: #00E5FF;   /* opponent in comparisons; serve trends */
+  --coral: #FF5A5F;  /* errors */
+  --slate: #A9B8CF;
+  --ink: #EAF0F8;
+  --muted: #8B97AA;
+  --dim: #5E697B;
+  --glass: rgba(17, 23, 35, 0.62);
+  --stroke: rgba(255, 255, 255, 0.10);
+  --sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: var(--bg); color: var(--ink); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+a { color: inherit; text-decoration: none; }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+
+/* ---------- Top nav --------------------------------------------------------- */
+.nav { position: relative; z-index: 5; max-width: 1240px; margin: 0 auto; padding: 20px 28px; display: flex; align-items: center; justify-content: space-between; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; letter-spacing: -0.01em; }
+.brand svg { display: block; }
+.nav-links { display: flex; gap: 26px; font-size: 14px; color: var(--muted); }
+.nav-links a:hover { color: var(--ink); }
+
+/* ---------- Hero shell ------------------------------------------------------ */
+/* No background grid: the only lines on screen belong to the visual itself. */
+.hero {
+  position: relative; overflow: hidden;
+  min-height: clamp(620px, 76vh, 880px);
+  background:
+    radial-gradient(55% 55% at 70% 50%, rgba(0, 229, 255, 0.06), transparent 70%),
+    radial-gradient(35% 40% at 80% 72%, rgba(212, 255, 0, 0.045), transparent 70%),
+    var(--bg);
+}
+.hero-grid {
+  position: relative; max-width: 1240px; margin: 0 auto; padding: 0 28px 36px;
+  display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; align-items: center;
+}
+
+/* ---------- Copy / lockup --------------------------------------------------- */
+.copy { position: relative; z-index: 2; max-width: 520px; }
+.eyebrow { display: inline-flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.eyebrow i { width: 7px; height: 7px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 10px var(--lime); }
+.copy h1 { margin-top: 18px; font-size: clamp(42px, 5.4vw, 78px); line-height: 0.98; letter-spacing: -0.04em; font-weight: 720; }
+.copy h1 em { font-style: normal; color: var(--lime); }
+.copy .sub { margin-top: 20px; font-size: clamp(16px, 1.35vw, 19px); line-height: 1.5; color: #B7C2D3; max-width: 30em; }
+.ctas { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 12px; }
+.btn { display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 20px; border-radius: 999px; font-weight: 600; font-size: 15px; transition: transform .2s ease, border-color .2s ease; }
+.btn:hover { transform: translateY(-1px); }
+.btn:focus-visible, .ctrl:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; }
+.btn.primary { background: var(--lime); color: #0B0F17; }
+.btn.ghost { border: 1px solid rgba(255, 255, 255, 0.16); }
+.btn.ghost:hover { border-color: rgba(255, 255, 255, 0.34); }
+.fine { margin-top: 18px; font-size: 13px; color: var(--dim); }
+
+/* ---------- Stage (fixed 640×440 design space, scaled to fit) ---------------- */
+.stage { position: relative; height: clamp(440px, 64vh, 700px); }
+.stage-inner { position: absolute; left: 50%; top: 50%; width: 640px; height: 440px; margin: -220px 0 0 -320px; perspective: 1200px; perspective-origin: 50% 40%; }
+.camera, .plane, .prisms { position: absolute; left: 0; top: 0; width: 640px; height: 440px; transform-style: preserve-3d; }
+.camera, .plane { transform-origin: 320px 230px; }
+/* Never put opacity, filter or overflow on a preserve-3d element (it flattens
+   the scene). Fades happen on leaf elements or on .stage-inner. */
+
+.floor {
+  position: absolute; left: -380px; top: -320px; width: 1400px; height: 1100px; opacity: 0;
+  background-image: linear-gradient(rgba(255,255,255,.055) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.055) 1px, transparent 1px);
+  background-size: 40px 40px; background-position: 0 30px;
+  -webkit-mask-image: radial-gradient(ellipse 45% 42% at 50% 54%, #000 30%, transparent 75%);
+          mask-image: radial-gradient(ellipse 45% 42% at 50% 54%, #000 30%, transparent 75%);
+}
+.court { position: absolute; left: 20px; top: 120px; width: 600px; height: 300px; overflow: visible; opacity: 0; }
+.court path { fill: none; stroke: rgba(255,255,255,.16); stroke-width: 1.5; }
+.court .base { stroke: rgba(212,255,0,.4); }
+
+/* Head-to-head comparison, laid on the plane so it tilts onto the court. */
+.cmp { position: absolute; left: 70px; top: 96px; width: 500px; height: 300px; opacity: 0; }
+.cmp-names { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; font-family: var(--mono); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.cmp-names span { display: flex; align-items: center; gap: 8px; }
+.cmp-names i { width: 8px; height: 8px; border-radius: 50%; }
+.row { position: absolute; left: 0; width: 500px; height: 50px; will-change: opacity; }
+.row .lbl { position: absolute; left: 0; right: 0; top: 4px; text-align: center; font-size: 13px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: #C9D3E2; }
+.row .va, .row .vb { position: absolute; top: -2px; font-size: 24px; font-weight: 650; color: rgba(255,255,255,.42); }
+.row .va { left: 0; } .row .vb { right: 0; }
+.row .va.win { color: var(--lime); } .row .vb.win { color: var(--cyan); }
+.row .trk { position: absolute; top: 34px; height: 9px; width: 238px; border-radius: 5px; background: rgba(255,255,255,.06); overflow: hidden; }
+.row .trk.l { left: 0; } .row .trk.r { right: 0; }
+.row .trk i { position: absolute; top: 0; bottom: 0; width: 100%; border-radius: 5px; background: rgba(255,255,255,.2); will-change: transform; }
+.row .trk.l i { right: 0; transform-origin: 100% 50%; }
+.row .trk.r i { left: 0; transform-origin: 0 50%; }
+.row .trk.l i.win { background: var(--lime); box-shadow: 0 0 12px rgba(212,255,0,.5); }
+.row .trk.r i.win { background: var(--cyan); box-shadow: 0 0 12px rgba(0,229,255,.5); }
+.row .trk.r i.err { background: var(--coral); box-shadow: 0 0 12px rgba(255,90,95,.5); }
+.row .mid { position: absolute; left: 50%; top: 35px; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: rgba(255,255,255,.25); }
+
+/* 3D columns: built at a 20×20 footprint, 100 tall, then scale3d'd. */
+.prism { position: absolute; left: 0; top: 0; width: 20px; height: 20px; transform-style: preserve-3d; transform-origin: 0 0 0; visibility: hidden; --c: var(--cyan); }
+.prism.coral { --c: var(--coral); }
+.prism i { position: absolute; display: block; opacity: var(--o, 1); }  /* --o dims a pushed-back trend without flattening 3D */
+.prism .top { left: 0; top: 0; width: 20px; height: 20px; transform: translateZ(100px); background: color-mix(in srgb, var(--c) 86%, #fff); box-shadow: 0 0 16px color-mix(in srgb, var(--c) 65%, transparent); }
+.prism .front { left: 0; top: -80px; width: 20px; height: 100px; transform-origin: 50% 100%; transform: rotateX(-90deg); background: linear-gradient(to bottom, color-mix(in srgb, var(--c) 80%, #0B0F17), color-mix(in srgb, var(--c) 26%, #0B0F17)); }
+.prism .side { left: -100px; top: 0; width: 100px; height: 20px; transform-origin: 100% 50%; transform: rotateY(90deg); background: linear-gradient(to right, color-mix(in srgb, var(--c) 52%, #0B0F17), color-mix(in srgb, var(--c) 15%, #0B0F17)); }
+.prism .shadow { left: 0; top: 0; width: 20px; height: 20px; transform: translate3d(5px, -7px, .5px); background: rgba(0,0,0,.4); box-shadow: 0 0 10px 4px rgba(0,0,0,.35); border-radius: 2px; }
+
+.mlabel { position: absolute; top: 362px; width: 60px; margin-left: -30px; text-align: center; font-size: 15px; font-weight: 600; color: rgba(234,240,248,.75); opacity: 0; }
+.mlabel.now { color: var(--lime); }
+
+.wall { position: absolute; left: 0; top: 151px; width: 640px; height: 200px; transform-origin: 50% 100%; transform: rotateX(-90deg); opacity: 0; }
+.wall svg { display: block; overflow: visible; }
+.trend { fill: none; stroke: var(--lime); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.trend-glow { fill: none; stroke: var(--lime); stroke-width: 11; stroke-linecap: round; opacity: .18; }
+.node { fill: #0B0F17; stroke: var(--lime); stroke-width: 2.2; }
+.drop { stroke: rgba(212,255,0,.45); stroke-width: 1.3; stroke-dasharray: 3 4; }
+
+/* ---------- 2D overlay ------------------------------------------------------ */
+.overlay { position: absolute; inset: 0; pointer-events: none; }
+.overlay > * { position: absolute; left: 0; top: 0; will-change: transform, opacity; }
+
+.sb { width: 300px; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--stroke); background: linear-gradient(180deg, rgba(23,30,45,.94), rgba(14,19,30,.94)); box-shadow: 0 24px 60px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.06); transform-origin: 50% 50%; opacity: 0; }
+.sb-head, .sb-foot { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); }
+.sb-head { margin-bottom: 4px; } .sb-foot { margin-top: 8px; }
+.sb-head .live { color: var(--coral); } .sb-head .live::before { content: "● "; }
+.sb-foot b { color: var(--lime); font-weight: 600; }
+.sb-row { display: grid; grid-template-columns: 14px 1fr 34px 70px; align-items: center; height: 40px; }
+.sb-row + .sb-row { border-top: 1px solid rgba(255,255,255,.06); }
+.sb-row .name { font-size: 15px; font-weight: 600; justify-self: start; transform-origin: 0 50%; will-change: transform; }
+.sb-row .g { font-size: 20px; text-align: center; color: var(--muted); }
+.sb-row .pt { height: 30px; border-radius: 8px; background: rgba(255,255,255,.06); display: grid; place-items: center; font-size: 18px; font-weight: 600; will-change: transform; }
+.sb-row .pt.game { background: var(--lime); color: #0B0F17; font-size: 13px; letter-spacing: .08em; }
+.sb-row .pt.ad { color: var(--lime); }
+.srv { width: 8px; height: 8px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 10px var(--lime); animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { transform: scale(.6); opacity: .55; } }
+
+.tag { position: absolute; left: 0; top: 0; will-change: transform, opacity; padding: 7px 11px 7px 10px; border-radius: 999px; white-space: nowrap; font-family: var(--mono); font-size: 12.5px; border: 1px solid color-mix(in srgb, var(--t) 55%, transparent); background: color-mix(in srgb, var(--t) 14%, rgba(11,15,23,.88)); color: var(--t); display: flex; align-items: center; gap: 7px; opacity: 0; }
+.tag::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--t); }
+
+/* Chen's unforced errors, lifted out of the comparison and broken down (no box). */
+.brk { width: 400px; transform-origin: 50% 50%; opacity: 0; text-shadow: 0 2px 16px rgba(11,15,23,.95); }
+.brk-head { display: flex; align-items: center; gap: 14px; }
+.brk-n { font-size: 54px; font-weight: 650; color: var(--coral); line-height: 1; }
+.brk-t { font-size: 21px; font-weight: 650; letter-spacing: -.01em; }
+.brk-k { margin-top: 3px; font-family: var(--mono); font-size: 11.5px; letter-spacing: .14em; text-transform: uppercase; color: #C9D3E2; }
+.brk-bar { margin-top: 18px; display: flex; gap: 5px; height: 30px; }
+.brk-bar i { display: block; height: 100%; border-radius: 7px; background: var(--coral); transform-origin: 0 50%; will-change: transform; transition: box-shadow .35s ease; }
+.brk-bar i:nth-child(2) { background: color-mix(in srgb, var(--coral) 72%, #0B0F17); }
+.brk-bar i:nth-child(3) { background: color-mix(in srgb, var(--coral) 48%, #0B0F17); }
+.brk-bar i.hot { box-shadow: 0 0 0 2px rgba(255,255,255,.75), 0 0 22px rgba(255,90,95,.7); }
+.brk-leg { margin-top: 12px; display: flex; gap: 5px; }
+.brk-leg div { opacity: 0; will-change: transform, opacity; }
+.brk-leg b { display: block; font-size: 32px; font-weight: 650; line-height: 1.05; color: var(--ink); }
+.brk-leg span { display: block; margin-top: 2px; font-size: 13.5px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; color: #E3E9F2; }
+.brk-leg em { display: block; margin-top: 2px; font-style: normal; font-size: 14px; color: var(--coral); }
+.brk-note { margin-top: 18px; font-size: 15.5px; color: #E3E9F2; opacity: 0; }
+.brk-note b { color: var(--coral); font-weight: 650; }
+
+/* Trend stats, stacked top-left as each trend lands (no box). */
+.stats { width: 250px; }
+.stat { opacity: 0; will-change: transform, opacity; text-shadow: 0 2px 14px rgba(11,15,23,.9); }
+.stat + .stat { margin-top: 16px; }
+.stat-t { font-size: 19px; font-weight: 650; letter-spacing: -.01em; color: var(--ink); }
+.stat-row { display: flex; align-items: baseline; gap: 4px; margin-top: 1px; }
+.stat-v { font-size: 40px; font-weight: 650; line-height: 1.05; color: var(--lime); display: inline-block; transform-origin: 0 80%; will-change: transform; }
+.stat-u { font-size: 20px; color: var(--lime); }
+.stat-d { margin-left: 10px; font-size: 15px; color: rgba(212,255,0,.8); opacity: 0; }
+
+.controls { position: absolute; right: 4px; bottom: 4px; z-index: 4; display: flex; gap: 6px; }
+.ctrl { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--stroke); background: rgba(17,23,35,.7); color: var(--muted); cursor: pointer; display: grid; place-items: center; transition: color .2s ease, border-color .2s ease; }
+.ctrl:hover { color: var(--ink); border-color: rgba(255,255,255,.3); }
+.ctrl svg { width: 14px; height: 14px; fill: currentColor; }
+.ctrl .i-play { display: none; }
+.ctrl[aria-pressed="true"] .i-play { display: block; }
+.ctrl[aria-pressed="true"] .i-pause { display: none; }
+
+/* ---------- Download / CTA bar --------------------------------------------- */
+.cta-bar { border-top: 1px solid var(--stroke); border-bottom: 1px solid var(--stroke); background: linear-gradient(180deg, var(--bg-2), var(--bg)); }
+.cta-wrap { max-width: 1240px; margin: 0 auto; padding: 22px 28px; display: flex; align-items: center; justify-content: space-between; gap: 18px 28px; flex-wrap: wrap; }
+.cta-copy b { display: block; font-size: 17px; letter-spacing: -.01em; }
+.cta-copy span { font-size: 13.5px; color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; }
+.chips li { font-size: 12.5px; color: #B7C2D3; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--stroke); background: rgba(255,255,255,.025); }
+.chips li::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--lime); margin-right: 8px; vertical-align: 1px; }
+
+@media (max-width: 899px) {
+  .hero { min-height: 0; }
+  .hero-grid { grid-template-columns: 1fr; padding-bottom: 40px; }
+  .stage { order: -1; height: min(78vw, 480px); }
+  .copy { max-width: none; }
+  .nav-links { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .srv { animation: none; }
+  .btn { transition: none; }
+}
+</style>
+</head>
+<body>
+
+<section class="hero" id="hero">
+  <nav class="nav" aria-label="Main">
+    <a class="brand" href="/">
+      <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="12" fill="#D4FF00"/><path d="M3.5 8.5c5 2.5 5 6.5 0 9M22.5 8.5c-5 2.5-5 6.5 0 9" fill="none" stroke="#0B0F17" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <span>Baseline Metrics</span>
+    </a>
+    <div class="nav-links"><a href="#features">Features</a><a href="/support/">Support</a><a href="/privacy/">Privacy</a></div>
+  </nav>
+
+  <div class="hero-grid" id="heroGrid">
+    <div class="copy" id="copy">
+      <p class="eyebrow"><i></i>Built by players, for players</p>
+      <h1>Every Point <em>Tells a Story.</em></h1>
+      <p class="sub">Point-by-point tennis tracking, live scoring, and multi-match trend analytics—from phone or watch.</p>
+      <div class="ctas">
+        <a class="btn primary" href="/play/"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.8v12.4c0 .6.7 1 1.2.7l10.3-6.2c.5-.3.5-1.1 0-1.4L4.2 1.1C3.7.8 3 1.2 3 1.8z" fill="currentColor"/></svg>Get it on Google Play</a>
+        <a class="btn ghost" href="#features">Explore Player Trends</a>
+      </div>
+      <p class="fine">Free to download · Android phone + Wear OS watch · No account needed</p>
+    </div>
+
+    <div class="stage" id="stage">
+      <div class="stage-inner" id="stageInner" role="img" aria-label="Animated demo: a full tennis game is scored point by point, the set's stats are compared player against player, the opponent's unforced errors are broken down, then three 3D trend charts stack up one behind another, showing the player improving over eight matches.">
+        <div class="camera" id="camera">
+          <div class="plane" id="plane">
+            <div class="floor" id="floor"></div>
+            <svg class="court" id="court" viewBox="0 0 600 300">
+              <path d="M10 230V-40M590 230V-40M72 230V-40M528 230V-40M72 50H528M300 50V-40M300 230v-9"/>
+              <path class="base" d="M10 230H590"/>
+            </svg>
+            <div class="cmp" id="cmp">
+              <div class="cmp-names"><span><i style="background:var(--lime)"></i>Rivera</span><span>Chen<i style="background:var(--cyan)"></i></span></div>
+            </div>
+            <div class="prisms" id="prisms"></div>
+            <div id="mlabels"></div>
+          </div>
+        </div>
+
+        <div class="overlay" id="overlay">
+          <div class="sb" id="sb">
+            <div class="sb-head"><span>Set 1 · Game 10</span><span class="live">Live</span></div>
+            <div class="sb-row"><i class="srv"></i><span class="name" id="n1">A. Rivera</span><span class="g num" id="g1">5</span><span class="pt num" id="p1">0</span></div>
+            <div class="sb-row"><span></span><span class="name" id="n2">J. Chen</span><span class="g num" id="g2">4</span><span class="pt num" id="p2">0</span></div>
+            <div class="sb-foot"><span id="sbFoot">Rivera serving</span><span class="num" id="sbNote"></span></div>
+          </div>
+          <div id="tags"></div>
+          <div class="brk" id="brk">
+            <div class="brk-head"><span class="brk-n num">13</span><div><p class="brk-t">Unforced errors</p><p class="brk-k">J. Chen · Set 1</p></div></div>
+            <div class="brk-bar" id="brkBar"><i style="flex:6"></i><i style="flex:4"></i><i style="flex:3"></i></div>
+            <div class="brk-leg" id="brkLeg">
+              <div style="flex:6"><b class="num">6</b><span>Net</span><em class="num">46%</em></div>
+              <div style="flex:4"><b class="num">4</b><span>Long</span><em class="num">31%</em></div>
+              <div style="flex:3"><b class="num">3</b><span>Wide</span><em class="num">23%</em></div>
+            </div>
+            <p class="brk-note" id="brkNote"><b>8 of 13</b> came off the backhand.</p>
+          </div>
+          <div class="stats" id="stats"></div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button class="ctrl" id="btnPause" type="button" aria-pressed="false" aria-label="Pause animation">
+          <svg class="i-pause" viewBox="0 0 14 14" aria-hidden="true"><rect x="2.5" y="1.5" width="3" height="11" rx="1"/><rect x="8.5" y="1.5" width="3" height="11" rx="1"/></svg>
+          <svg class="i-play" viewBox="0 0 14 14" aria-hidden="true"><path d="M3.5 1.8v10.4c0 .5.6.8 1 .5l8-5.2c.4-.3.4-.8 0-1.1l-8-5.2c-.4-.2-1 .1-1 .6z"/></svg>
+        </button>
+        <button class="ctrl" id="btnReplay" type="button" aria-label="Replay animation">
+          <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2.2V.6L4.2 3 7 5.4V3.8a3.6 3.6 0 1 1-3.6 3.6H1.8A5.2 5.2 0 1 0 7 2.2z"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="cta-bar" id="features">
+  <div class="cta-wrap">
+    <div class="cta-copy"><b>Track your next match point by point.</b><span>Free on Google Play, with a Wear OS companion for scoring from the wrist.</span></div>
+    <ul class="chips"><li>Live scoring</li><li>Shot &amp; error tagging</li><li>Player Trends</li><li>Wear OS companion</li><li>Works offline</li></ul>
+    <a class="btn primary" href="/play/"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.8v12.4c0 .6.7 1 1.2.7l10.3-6.2c.5-.3.5-1.1 0-1.4L4.2 1.1C3.7.8 3 1.2 3 1.8z" fill="currentColor"/></svg>Get it on Google Play</a>
+  </div>
+</section>
+
+<script>
+/* ==========================================================================
+   Timeline (seconds). One clock `t` drives a pure render(t).
+
+   Scene 1   0.0 –  7.6  A full service game, deuce and all, slowly speeding up
+   Scene 2   7.6 – 14.2  Scoreboard docks; Set 1 head-to-head comparison
+   Scene 2b 14.2 – 22.6  Chen's unforced-errors bar lifts out and breaks down, one type at a time
+   Scene 3  22.8 – 26.0  Comparison tilts onto the court; 8 match columns rise
+   Scene 4  26.0 – 47.0  Three trends; each finished one is pushed back as the next rises in front
+   Loop ends at 48.0 (fade out, start again)
+   ========================================================================== */
+(() => {
+  'use strict';
+
+  const LOOP = 48.0;
+  const W = 640, H = 440;
+  const ROW_FRONT = 350;
+  const DEPTH = 24, COL_W = 30, COL_GAP = 50;
+
+  /* ---------- math kit ---------- */
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+  const seg = (t, a, b) => clamp((t - a) / (b - a));
+  const lerp = (a, b, p) => a + (b - a) * p;
+  const ease = {
+    outCubic: p => 1 - Math.pow(1 - p, 3),
+    inOutCubic: p => (p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2),
+    outBack: p => { const c1 = 1.4, c3 = c1 + 1; return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2); },
+  };
+  const win = (t, a, b, f = .4) => Math.min(seg(t, a, a + f), 1 - seg(t, b - f, b));
+
+  const $ = (s, r = document) => r.querySelector(s);
+  const setTf = (el, v) => { if (el._tf !== v) { el.style.transform = v; el._tf = v; } };
+  const setOp = (el, v) => { v = Math.round(v * 1000) / 1000; if (el._op !== v) { el.style.opacity = v; el._op = v; } };
+  const setTx = (el, v) => { v = String(v); if (el._tx !== v) { el.textContent = v; el._tx = v; } };
+  const setCls = (el, c, on) => { if (el.classList.contains(c) !== on) el.classList.toggle(c, on); };
+
+  /* ---------- Scene 1: one full game (Rivera serving at 5–4) ----------
+     Gaps shrink from 1.3 s to 0.5 s so the pace builds gradually. */
+  const POINTS = [
+    { t: 0.00, p1: '0',    p2: '0',  foot: 'Rivera serving' },
+    { t: 1.30, p1: '15',   p2: '0',  w: 1, foot: 'Rivera serving', tag: ['Ace', 'lime'] },
+    { t: 2.60, p1: '15',   p2: '15', w: 2, foot: 'Rivera serving', tag: ['Unforced Error · Net', 'coral'] },
+    { t: 3.75, p1: '30',   p2: '15', w: 1, foot: 'Rivera serving', tag: ['Forehand Winner', 'cyan'] },
+    { t: 4.75, p1: '30',   p2: '30', w: 2, foot: 'Rivera serving', tag: ['Double Fault', 'coral'] },
+    { t: 5.60, p1: '40',   p2: '30', w: 1, foot: 'Set point',      tag: ['Unreturned Serve', 'cyan'] },
+    { t: 6.30, p1: '40',   p2: '40', w: 2, foot: 'Deuce',          tag: ['Rally: 9 shots', 'slate'] },
+    { t: 6.88, p1: 'AD',   p2: '40', w: 1, foot: 'Advantage Rivera', tag: ['Backhand Winner', 'cyan'] },
+    { t: 7.38, p1: 'GAME', p2: '',   w: 1, foot: 'Set 1 → Rivera 6–4', game: true, tag: ['Forced Error · Chen', 'slate'] },
+  ];
+  // Tags pop above the scoreboard only, alternating left and right of centre.
+  const TAG_POS = [[218, 96], [422, 96]];
+
+  /* ---------- Scene 2: Set 1 head-to-head (mirrors the app's comparison card) */
+  const ROWS = [
+    { label: '1st Serve In %',  a: 68, b: 59, max: 100, pct: true },
+    { label: '1st Serve Win %', a: 74, b: 63, max: 100, pct: true },
+    { label: '2nd Serve Win %', a: 55, b: 41, max: 100, pct: true },
+    { label: 'Winners',         a: 14, b: 15, max: 15 },
+    { label: 'Unforced Errors', a: 9,  b: 13, max: 13, inverse: true },
+  ];
+
+  /* ---------- Scene 4: three of Rivera's trends over matches 1–8 (M8 = this match) */
+  const TRENDS = [
+    { title: '1st Serve In %',  vals: [54, 57, 56, 60, 62, 61, 65, 68], unit: '%', h: v => v * 2.0, color: 'cyan',
+      delta: '+14 pts', note: 'More first serves landing, match after match.' },
+    { title: 'Unforced Errors', vals: [27, 25, 26, 22, 20, 19, 17, 15], unit: '',  h: v => v * 5.8, color: 'coral',
+      delta: '−44%',    note: 'Fewer free points handed to the other side.' },
+    { title: '2nd Serve Win %', vals: [38, 41, 40, 44, 47, 46, 50, 55], unit: '%', h: v => v * 2.4, color: 'cyan',
+      delta: '+17 pts', note: 'Second serves that hold up under pressure.' },
+  ];
+  const T_START = [26.0, 33.0, 40.0];   // each trend gets 7 s
+  const colX = c => W / 2 - (7 * COL_GAP) / 2 + c * COL_GAP;
+
+  /* ---------- refs ---------- */
+  const hero = $('#hero'), heroGrid = $('#heroGrid'), copy = $('#copy'), stage = $('#stage');
+  const stageInner = $('#stageInner'), camera = $('#camera'), plane = $('#plane');
+  const floor = $('#floor'), court = $('#court'), cmp = $('#cmp');
+  const sb = $('#sb'), p1 = $('#p1'), p2 = $('#p2'), g1 = $('#g1'), sbFoot = $('#sbFoot');
+  const n1 = $('#n1'), n2 = $('#n2');
+  const brk = $('#brk'), brkSegs = [...document.querySelectorAll('#brkBar i')], brkLeg = [...document.querySelectorAll('#brkLeg div')], brkNote = $('#brkNote');
+  const statsEl = $('#stats'), cmpNames = $('.cmp-names');
+  const copyItems = [...copy.children];
+  const btnPause = $('#btnPause'), btnReplay = $('#btnReplay');
+
+  /* ---------- build tags ---------- */
+  const tags = POINTS.map((p, i) => {
+    if (!p.tag) return null;
+    const el = document.createElement('div');
+    el.className = 'tag'; el.textContent = p.tag[0];
+    el.style.setProperty('--t', `var(--${p.tag[1]})`);
+    $('#tags').appendChild(el);
+    return { el, t: p.t, pos: TAG_POS[(i - 1) % TAG_POS.length] };
+  }).filter(Boolean);
+  // Each tag clears shortly after the next one appears, so late, fast points never stack.
+  tags.forEach((tg, i) => { tg.end = Math.min(tg.t + 1.15, tags[i + 1] ? tags[i + 1].t + .35 : 99); });
+  $('#tags').style.cssText = 'position:absolute;inset:0;transform:none';
+
+  /* ---------- build comparison rows ---------- */
+  const rows = ROWS.map((r, i) => {
+    const el = document.createElement('div');
+    el.className = 'row';
+    el.style.top = (34 + i * 52) + 'px';
+    const aWin = r.inverse ? r.a < r.b : r.a > r.b;
+    el.innerHTML =
+      `<span class="va num${aWin ? ' win' : ''}">0</span><span class="lbl">${r.label}</span><span class="vb num${aWin ? '' : ' win'}">0</span>` +
+      `<span class="trk l"><i class="${aWin ? 'win' : ''}"></i></span><span class="mid"></span><span class="trk r"><i class="${aWin ? '' : 'win'}"></i></span>`;
+    cmp.appendChild(el);
+    return { el, r, va: $('.va', el), vb: $('.vb', el), fa: $('.trk.l i', el), fb: $('.trk.r i', el) };
+  });
+
+  /* ---------- build one set of 8 columns per trend, plus match labels ---------- */
+  const prismLayer = $('#prisms');
+  const groups = TRENDS.map(tr => {
+    const cols = [];
+    for (let c = 0; c < 8; c++) {
+      const el = document.createElement('div');
+      el.className = 'prism' + (tr.color === 'coral' ? ' coral' : '');
+      el.innerHTML = '<i class="shadow"></i><i class="side"></i><i class="front"></i><i class="top"></i>';
+      prismLayer.appendChild(el);
+      cols.push(el);
+    }
+    return { cols };
+  });
+  const mlabels = [];
+  for (let c = 0; c < 8; c++) {
+    const el = document.createElement('span');
+    el.className = 'mlabel num' + (c === 7 ? ' now' : '');
+    el.textContent = 'M' + (c + 1);
+    el.style.left = colX(c) + 'px';
+    $('#mlabels').appendChild(el);
+    mlabels.push(el);
+  }
+
+  /* ---------- one trend line ("wall") per trend, standing on its columns' front edge ---------- */
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const catmull = pts => {
+    let d = `M${pts[0][0]},${pts[0][1]}`;
+    for (let k = 0; k < pts.length - 1; k++) {
+      const a = pts[k - 1] || pts[k], b = pts[k], c = pts[k + 1], e = pts[k + 2] || c;
+      d += ` C${b[0] + (c[0] - a[0]) / 6},${b[1] + (c[1] - a[1]) / 6} ${c[0] - (e[0] - b[0]) / 6},${c[1] - (e[1] - b[1]) / 6} ${c[0]},${c[1]}`;
+    }
+    return d;
+  };
+  groups.forEach((g, i) => {
+    const tr = TRENDS[i];
+    const wall = document.createElement('div');
+    wall.className = 'wall';
+    wall.innerHTML = '<svg width="640" height="200" viewBox="0 0 640 200"><path class="trend-glow"/><path class="trend"/><g class="nodes"></g>' +
+      '<g class="tracer"><line class="drop" x1="0" y1="0" x2="0" y2="200"/><circle r="12" fill="#D4FF00" opacity=".22"/><circle r="5.5" fill="#D4FF00"/></g></svg>';
+    plane.appendChild(wall);
+    const [glow, line] = wall.querySelectorAll('path');
+    const [halo, dot] = wall.querySelectorAll('circle');
+    const pts = tr.vals.map((v, c) => [colX(c), 200 - (tr.h(v) + 10)]);
+    const d = catmull(pts);
+    line.setAttribute('d', d); glow.setAttribute('d', d);
+    const len = line.getTotalLength();
+    [line, glow].forEach(el => { el.style.strokeDasharray = len; });
+    const frac = pts.map(([nx]) => {
+      let lo = 0, hi = len;
+      for (let k = 0; k < 22; k++) { const m = (lo + hi) / 2; if (line.getPointAtLength(m).x < nx) lo = m; else hi = m; }
+      return hi / len;
+    });
+    const nodes = pts.map(([x, y]) => {
+      const n = document.createElementNS(SVGNS, 'circle');
+      n.setAttribute('r', 4.5); n.setAttribute('class', 'node'); n.setAttribute('cx', x); n.setAttribute('cy', y); n.style.opacity = 0;
+      wall.querySelector('.nodes').appendChild(n);
+      return n;
+    });
+    Object.assign(g, { wall, line, glow, halo, dot, drop: wall.querySelector('line'), tracer: wall.querySelector('.tracer'), len, frac, nodes });
+  });
+
+  /* ---------- the stacked stat list (top-left) ---------- */
+  const stats = TRENDS.map(tr => {
+    const el = document.createElement('div');
+    el.className = 'stat';
+    el.innerHTML = `<p class="stat-t">${tr.title}</p><div class="stat-row"><span class="stat-v num">${tr.vals[0]}</span><span class="stat-u num">${tr.unit}</span><span class="stat-d num">${tr.delta}</span></div>`;
+    statsEl.appendChild(el);
+    return { el, v: $('.stat-v', el), d: $('.stat-d', el), lastNi: -1, bumpAt: -10 };
+  });
+
+  /* ---------- layout ---------- */
+  let fit = 1, centerDx = 0, isWide = true;
+  const mqWide = matchMedia('(min-width: 900px)');
+  function measure() {
+    isWide = mqWide.matches;
+    fit = Math.min(stage.clientWidth / W, stage.clientHeight / H);
+    centerDx = isWide ? heroGrid.clientWidth / 2 - (stage.offsetLeft + stage.offsetWidth / 2) : 0;
+    stageInner._tf = null; stage._tf = null;
+    if (!isWide) copyItems.forEach(el => { el.style.opacity = ''; el.style.transform = ''; el._op = el._tf = undefined; });
+  }
+
+  /* ---------- state ---------- */
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let t = 0, playing = !reduceMotion, onScreen = true, lockupDone = reduceMotion, last = null;
+  if (reduceMotion) t = 46.8;                       // all three trends, stacked
+  let mx = 0, my = 0, tmx = 0, tmy = 0;
+  let lastNode = -2, bumpAt = -10;
+
+  /* ======================================================================
+     render(t)
+     ====================================================================== */
+  function render(t) {
+    setOp(stageInner, seg(t, 0, .35) * (1 - seg(t, LOOP - .6, LOOP - .05)));
+    setTf(stageInner, `scale(${fit})`);
+
+    /* --- lockup: on the first play the stage starts centred; it slides right
+           and the headline arrives once the game is won (wide screens). */
+    if (isWide) {
+      const L = lockupDone ? 1 : ease.inOutCubic(seg(t, 7.9, 9.2));
+      setTf(stage, `translate3d(${(centerDx * (1 - L)).toFixed(1)}px,0,0)`);
+      copyItems.forEach((el, i) => {
+        const p = lockupDone ? 1 : ease.outCubic(seg(t, 8.3 + i * .14, 9.1 + i * .14));
+        setOp(el, p);
+        setTf(el, `translate3d(0,${((1 - p) * 18).toFixed(1)}px,0)`);
+      });
+      if (!lockupDone && t >= 9.9) lockupDone = true;
+    } else {
+      setTf(stage, 'none');
+    }
+
+    /* ---------------- Scene 1: the game ---------------- */
+    let pi = 0;
+    for (let k = 0; k < POINTS.length; k++) if (t >= POINTS[k].t) pi = k;
+    const P = POINTS[pi], prev = POINTS[Math.max(0, pi - 1)];
+    setTx(p1, P.p1); setTx(p2, P.p2);
+    setCls(p1, 'game', !!P.game);
+    setCls(p1, 'ad', P.p1 === 'AD');
+    setTx(g1, P.game ? 6 : 5);
+    setTx(sbFoot, P.foot);
+    const bump = pi > 0 ? 1 + .22 * (1 - ease.outCubic(seg(t - P.t, 0, .32))) : 1;
+    setTf(p1, `scale(${P.p1 !== prev.p1 ? bump.toFixed(3) : 1})`);
+    setTf(p2, `scale(${P.p2 !== prev.p2 ? bump.toFixed(3) : 1})`);
+    // The point winner's name pops with the score and flashes their colour.
+    const flash = pi > 0 ? 1 - ease.inOutCubic(seg(t - P.t, .35, 1.0)) : 0;
+    [[n1, 1, [212, 255, 0]], [n2, 2, [0, 229, 255]]].forEach(([el, w, c]) => {
+      const on = P.w === w;
+      setTf(el, `scale(${on ? bump.toFixed(3) : 1})`);
+      const f = on ? flash : 0, ink = [234, 240, 248];
+      const col = `rgb(${ink.map((v, j) => Math.round(lerp(v, c[j], f))).join(',')})`;
+      if (el._col !== col) { el.style.color = col; el.style.textShadow = f > .01 ? `0 0 ${Math.round(14 * f)}px rgba(${c.join(',')},${(.55 * f).toFixed(2)})` : 'none'; el._col = col; }
+    });
+
+    // Big and centred for the game → small and docked top-centre as the set's header.
+    const dock = ease.inOutCubic(seg(t, 7.9, 8.7));
+    const sbW = 300, sbH = sb.offsetHeight || 140;
+    const sbS = lerp(1.3, .5, dock) * lerp(.92, 1, ease.outBack(seg(t, 0, .5)));
+    const cx = lerp(320, 320, dock), cy = lerp(212, 42, dock);
+    setTf(sb, `translate3d(${(cx - sbW / 2).toFixed(1)}px,${(cy - sbH / 2).toFixed(1)}px,0) scale(${sbS.toFixed(4)})`);
+    setOp(sb, seg(t, 0, .35) * (1 - seg(t, 22.7, 23.2)));
+
+    tags.forEach(tg => {
+      const a = t - tg.t, life = tg.end - tg.t;
+      if (a < 0 || a > life) { setOp(tg.el, 0); return; }
+      const s = lerp(.6, 1, ease.outBack(seg(a, 0, .28)));
+      setOp(tg.el, seg(a, 0, .14) * (1 - seg(a, life - .3, life)));
+      setTf(tg.el, `translate3d(${tg.pos[0]}px,${(tg.pos[1] - 16 * ease.outCubic(seg(a, 0, life))).toFixed(1)}px,0) translate(-50%,-50%) scale(${s.toFixed(3)})`);
+    });
+
+    /* ---------------- Scene 2: head-to-head ---------------- */
+    const spot = ease.inOutCubic(seg(t, 14.2, 14.8)) * (1 - ease.inOutCubic(seg(t, 22.0, 22.6)));
+    setOp(cmp, seg(t, 8.4, 8.9) * (1 - seg(t, 23.5, 24.3)));
+    rows.forEach((rw, i) => {
+      const a = 8.9 + i * .7;                          // staggered, unhurried
+      const grow = ease.outCubic(seg(t, a, a + 1.6));
+      const va = Math.round(rw.r.a * grow), vb = Math.round(rw.r.b * grow);
+      setTx(rw.va, va + (rw.r.pct ? '%' : ''));
+      setTx(rw.vb, vb + (rw.r.pct ? '%' : ''));
+      setTf(rw.fa, `scaleX(${Math.max(.001, rw.r.a / rw.r.max * grow).toFixed(4)})`);
+      setTf(rw.fb, `scaleX(${Math.max(.001, rw.r.b / rw.r.max * grow).toFixed(4)})`);
+      // Everything but the Unforced Errors row dims while Chen's bar is pulled out.
+      const dim = i === 4 ? 0 : spot * .97;   // near-hidden so the boxless breakdown reads cleanly
+      setOp(rw.el, seg(t, a - .2, a + .2) * (1 - dim));
+    });
+
+    setCls(rows[4].fb, 'err', spot > .4);
+    setOp(cmpNames, 1 - spot * .95);
+
+    /* Scene 2b: Chen's error bar comes forward and splits by type, one part at a time, then goes back. */
+    const out = ease.inOutCubic(seg(t, 14.7, 15.8)) * (1 - ease.inOutCubic(seg(t, 21.6, 22.4)));
+    // From Chen's bar in the row (≈451, 376) up over the dimmed rows, growing as it comes forward.
+    const bx = lerp(451, 320, out), by = lerp(376, 210, out), bs = lerp(.4, 1, out), bh = brk.offsetHeight || 220;
+    setTf(brk, `translate3d(${(bx - 200).toFixed(1)}px,${(by - bh / 2).toFixed(1)}px,0) scale(${bs.toFixed(4)})`);
+    setOp(brk, Math.min(1, out * 1.6));
+    brkSegs.forEach((el, j) => {
+      const a = 16.3 + j * 1.5;                        // Net, then Long, then Wide
+      setTf(el, `scaleX(${Math.max(.001, ease.outCubic(seg(t, a, a + .9))).toFixed(4)})`);
+      setCls(el, 'hot', t >= a && t < a + 1.5);
+      const lp = ease.outCubic(seg(t, a + .4, a + .95));
+      setOp(brkLeg[j], lp);
+      setTf(brkLeg[j], `translate3d(0,${((1 - lp) * 10).toFixed(1)}px,0)`);
+    });
+    setOp(brkNote, seg(t, 20.5, 21.0));
+
+    /* ---------------- Scene 3: tilt onto the court ---------------- */
+    const k = ease.inOutCubic(seg(t, 22.8, 24.6));
+    const drift = ease.inOutCubic(seg(t, 24.6, LOOP));
+    const rx = 52 * k, rz = -16 * k + 6 * drift;   // flattens slowly so falling trends read as falling
+    const panX = lerp(0, 34, k) - 68 * drift, panY = lerp(0, -74, k);
+    const zoom = lerp(1, .9, k);
+    setTf(plane, `rotateX(${rx.toFixed(3)}deg) rotateZ(${rz.toFixed(3)}deg) scale(${zoom.toFixed(4)}) translate3d(${panX.toFixed(2)}px,${panY.toFixed(2)}px,0)`);
+    setOp(floor, k);
+    setOp(court, k);
+
+    /* ---------------- Scene 4: trends stack up, newest in front ---------------- */
+    mlabels.forEach((el, c) => setOp(el, seg(t, 24.7 + c * .18, 25.2 + c * .18)));
+    setTf(statsEl, 'translate3d(16px,14px,0)');
+    const summary = ease.inOutCubic(seg(t, 45.6, 46.3));   // at the end, all three stats light back up
+    groups.forEach((g, i) => {
+      const tr = TRENDS[i], S = T_START[i];
+      // L = how many newer trends have pushed this one back (eases 0 → 1 → 2).
+      let L = 0;
+      for (let j = i + 1; j < T_START.length; j++) L += ease.inOutCubic(seg(t, T_START[j] - 1.1, T_START[j] - .2));
+      const o = L <= 1 ? lerp(1, .36, L) : lerp(.36, .2, L - 1);
+      const dy = -78 * L;                              // further up the court = further away
+
+      g.cols.forEach((el, c) => {
+        const riseA = i === 0 ? 24.4 + c * .18 : S - .3 + c * .08;
+        const h = tr.h(tr.vals[c]) * Math.max(0, ease.outBack(seg(t, riseA, riseA + .8)));
+        const visible = h > .4;
+        if (el._vis !== visible) { el.style.visibility = visible ? 'visible' : 'hidden'; el._vis = visible; }
+        if (!visible) return;
+        setTf(el, `translate3d(${(colX(c) - COL_W / 2).toFixed(2)}px,${(ROW_FRONT - DEPTH + dy).toFixed(2)}px,0) scale3d(${COL_W / 20},${DEPTH / 20},${(h / 100).toFixed(4)})`);
+        const ov = o.toFixed(3);
+        if (el._o !== ov) { el.style.setProperty('--o', ov); el._o = ov; }
+      });
+
+      // Line + tracer, drawn slowly so each match can be read.
+      setOp(g.wall, seg(t, S + .5, S + .9) * o);
+      setTf(g.wall, `translate3d(0,${dy.toFixed(2)}px,0) rotateX(-90deg)`);
+      const draw = ease.inOutCubic(seg(t, S + .8, S + 4.6));
+      const off = (g.len * (1 - draw)).toFixed(1);
+      if (g._off !== off) { g.line.style.strokeDashoffset = off; g.glow.style.strokeDashoffset = off; g._off = off; }
+      setOp(g.tracer, 1 - Math.min(1, L * 1.5));
+      if (draw > 0 && draw < 1 || g._pt == null) {
+        const pt = g.line.getPointAtLength(g.len * draw);
+        g._pt = pt;
+        const tf = `translate(${pt.x.toFixed(1)} ${pt.y.toFixed(1)})`;
+        g.dot.setAttribute('transform', tf);
+        g.drop.setAttribute('x1', pt.x.toFixed(1)); g.drop.setAttribute('x2', pt.x.toFixed(1)); g.drop.setAttribute('y1', pt.y.toFixed(1));
+        g._tf = tf;
+      }
+      g.halo.setAttribute('transform', `${g._tf} scale(${(1 + .25 * Math.sin(t * 6)).toFixed(3)})`);
+      let passed = 0;
+      g.frac.forEach((f, n) => { const on = t >= S + .8 && draw >= f - .002; if (on) passed = n + 1; setOp(g.nodes[n], on ? 1 : 0); });
+
+      // Its stat in the stacked list: counts along with the tracer, then stays put.
+      const st = stats[i];
+      const ni = Math.max(0, passed - 1);
+      if (ni !== st.lastNi) { st.lastNi = ni; st.bumpAt = t; }
+      setTx(st.v, tr.vals[ni]);
+      setTf(st.v, `scale(${(1 + .12 * (1 - ease.outCubic(seg(t - st.bumpAt, 0, .4)))).toFixed(3)})`);
+      const appear = ease.outCubic(seg(t, S + .2, S + .8));
+      setOp(st.el, appear * lerp(lerp(1, .45, Math.min(1, L)), 1, summary));
+      setTf(st.el, `translate3d(0,${((1 - appear) * 12).toFixed(1)}px,0)`);
+      setOp(st.d, seg(t, S + 4.6, S + 5.0));
+    });
+
+    /* --- mouse parallax once the scene is 3D --- */
+    const pw = seg(t, 22.8, 23.8);
+    // The 3D scene slides right/down as it tilts, leaving the top-left for the stat list.
+    setTf(camera, `translate3d(${(100 * k).toFixed(2)}px,${(18 * k).toFixed(2)}px,0) rotateX(${(-my * 5 * pw).toFixed(3)}deg) rotateY(${(mx * 7 * pw).toFixed(3)}deg)`);
+  }
+
+  /* ---------- clock ---------- */
+  function frame(now) {
+    const dt = last == null ? 0 : Math.min(.05, (now - last) / 1000);
+    last = now;
+    if (onScreen && !document.hidden) {
+      if (playing) { t += dt; if (t >= LOOP) { t -= LOOP; lockupDone = true; } }
+      mx += (tmx - mx) * .08; my += (tmy - my) * .08;
+      render(t);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function setPlaying(on) {
+    playing = on;
+    btnPause.setAttribute('aria-pressed', String(!on));
+    btnPause.setAttribute('aria-label', on ? 'Pause animation' : 'Play animation');
+  }
+  btnPause.addEventListener('click', () => setPlaying(!playing));
+  btnReplay.addEventListener('click', () => { t = 0; setPlaying(true); });
+  copy.addEventListener('focusin', () => { lockupDone = true; });
+
+  hero.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse') return;
+    const r = stage.getBoundingClientRect();
+    tmx = clamp(((e.clientX - r.left) / r.width) * 2 - 1, -1, 1);
+    tmy = clamp(((e.clientY - r.top) / r.height) * 2 - 1, -1, 1);
+  });
+  hero.addEventListener('pointerleave', () => { tmx = 0; tmy = 0; });
+
+  new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; last = null; }).observe(stage);
+  addEventListener('resize', measure);
+  mqWide.addEventListener('change', measure);
+
+  measure();
+  if (reduceMotion) setPlaying(false);
+  // Freeze on a moment for review screenshots: /hero4/#t=18.5
+  const hashT = /(?:^#|&)t=([\d.]+)/.exec(location.hash);
+  if (hashT) { t = clamp(parseFloat(hashT[1]), 0, LOOP - .001); lockupDone = t >= 9.9; setPlaying(false); }
+  render(t);
+  requestAnimationFrame(frame);
+
+  window.BaselineHero = { seek: s => { t = clamp(s, 0, LOOP - .001); render(t); }, pause: () => setPlaying(false), play: () => setPlaying(true) };
+})();
+</script>
+</body>
+</html>
