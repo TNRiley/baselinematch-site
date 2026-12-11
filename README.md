@@ -9,6 +9,7 @@ public/                  ← everything in here is the website
   support/index.html     support + FAQ           → baselinematch.com/support/
   privacy/index.html     privacy policy          → baselinematch.com/privacy/
   404.html               "page not found"
+  hero/index.html        animated dark hero, preview only (not linked, noindex) → baselinematch.com/hero/
   assets/site.css        all styling (colors/fonts at the top)
   assets/img/            app screenshots + icon
   privacy-policy/, privacy.html, help/, contact/, play/

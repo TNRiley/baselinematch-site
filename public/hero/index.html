@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baseline Metrics — Every Point Tells a Story</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Point-by-point tennis tracking, live scoring, and multi-match trend analytics—from phone or watch.">
+<style>
+/* ==========================================================================
+   Baseline Metrics — animated hero (draft)
+   One self-contained file: no fonts, libraries or images are loaded.
+   Everything that moves is driven by one clock in the <script> at the bottom
+   and only ever changes `transform` or `opacity`.
+   ========================================================================== */
+
+:root {
+  --bg: #0B0F17;
+  --bg-2: #0E1420;
+  --grid: rgba(255, 255, 255, 0.06);
+  --lime: #D4FF00;   /* primary highlight, active point, trend line */
+  --cyan: #00E5FF;   /* 1st serve / winner metrics */
+  --coral: #FF5A5F;  /* errors */
+  --slate: #A9B8CF;  /* neutral 4th series (unreturned serves) */
+  --ink: #EAF0F8;
+  --muted: #8B97AA;
+  --dim: #5E697B;
+  --glass: rgba(17, 23, 35, 0.58);
+  --stroke: rgba(255, 255, 255, 0.10);
+  --sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: var(--bg); color: var(--ink); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+a { color: inherit; text-decoration: none; }
+/* Tabular figures everywhere a number changes, so digits never jitter. */
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+
+/* ---------- Top nav --------------------------------------------------------- */
+.nav {
+  position: relative; z-index: 5;
+  max-width: 1240px; margin: 0 auto; padding: 20px 28px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; letter-spacing: -0.01em; }
+.brand svg { display: block; }
+.nav-links { display: flex; gap: 26px; font-size: 14px; color: var(--muted); }
+.nav-links a:hover { color: var(--ink); }
+
+/* ---------- Hero shell ------------------------------------------------------ */
+.hero {
+  position: relative; overflow: hidden;
+  min-height: clamp(600px, 74vh, 860px);
+  background:
+    radial-gradient(60% 55% at 68% 48%, rgba(0, 229, 255, 0.07), transparent 70%),
+    radial-gradient(40% 40% at 78% 70%, rgba(212, 255, 0, 0.05), transparent 70%),
+    var(--bg);
+}
+/* Court-line grid, faded at the edges. */
+.hero::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 56px 56px;
+  -webkit-mask-image: radial-gradient(ellipse 75% 70% at 60% 45%, #000 25%, transparent 78%);
+          mask-image: radial-gradient(ellipse 75% 70% at 60% 45%, #000 25%, transparent 78%);
+}
+
+.hero-grid {
+  position: relative;
+  max-width: 1240px; margin: 0 auto; padding: 0 28px 36px;
+  display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 16px; align-items: center;
+}
+
+/* ---------- Copy / lockup --------------------------------------------------- */
+.copy { position: relative; z-index: 2; max-width: 520px; }
+.eyebrow {
+  display: inline-flex; align-items: center; gap: 10px;
+  font-family: var(--mono); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted);
+}
+.eyebrow i { width: 7px; height: 7px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 10px var(--lime); }
+.copy h1 {
+  margin-top: 18px;
+  font-size: clamp(42px, 5.4vw, 78px); line-height: 0.98; letter-spacing: -0.04em; font-weight: 720;
+}
+.copy h1 em { font-style: normal; color: var(--lime); }
+.copy .sub { margin-top: 20px; font-size: clamp(16px, 1.35vw, 19px); line-height: 1.5; color: #B7C2D3; max-width: 30em; }
+.ctas { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 12px; }
+.btn {
+  display: inline-flex; align-items: center; gap: 10px;
+  height: 48px; padding: 0 20px; border-radius: 999px;
+  font-weight: 600; font-size: 15px; letter-spacing: -0.005em;
+  transition: transform .2s ease, background-color .2s ease, border-color .2s ease;
+}
+.btn:hover { transform: translateY(-1px); }
+.btn:focus-visible, .ctrl:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; }
+.btn.primary { background: var(--lime); color: #0B0F17; }
+.btn.ghost { border: 1px solid rgba(255, 255, 255, 0.16); color: var(--ink); }
+.btn.ghost:hover { border-color: rgba(255, 255, 255, 0.34); }
+.fine { margin-top: 18px; font-size: 13px; color: var(--dim); }
+
+/* ---------- Stage ----------------------------------------------------------- */
+/* The stage is drawn at a fixed 640×440 design size and scaled to fit, so every
+   coordinate in the script below is in that one 640×440 space. */
+.stage { position: relative; height: clamp(420px, 62vh, 680px); }
+.stage-inner {
+  position: absolute; left: 50%; top: 50%;
+  width: 640px; height: 440px; margin: -220px 0 0 -320px;
+  perspective: 1200px; perspective-origin: 50% 40%;
+}
+.camera, .plane, .prisms { position: absolute; left: 0; top: 0; width: 640px; height: 440px; transform-style: preserve-3d; }
+.camera { transform-origin: 320px 230px; }
+.plane { transform-origin: 320px 230px; }
+/* Never put opacity, filter or overflow on a preserve-3d element: it flattens
+   the 3D scene. Fades happen on leaf elements or on .stage-inner. */
+
+/* Floor: grid + a stylised baseline/service-line court the bars stand on. */
+.floor {
+  position: absolute; left: -380px; top: -320px; width: 1400px; height: 1100px;
+  background-image:
+    linear-gradient(rgba(255,255,255,.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.055) 1px, transparent 1px);
+  background-size: 40px 40px; background-position: 0 30px;
+  -webkit-mask-image: radial-gradient(ellipse 45% 42% at 50% 54%, #000 30%, transparent 75%);
+          mask-image: radial-gradient(ellipse 45% 42% at 50% 54%, #000 30%, transparent 75%);
+}
+.court { position: absolute; left: 20px; top: 120px; width: 600px; height: 300px; overflow: visible; }
+.court path { fill: none; stroke: rgba(255,255,255,.16); stroke-width: 1.5; }
+.court .base { stroke: rgba(212,255,0,.35); }
+
+/* 2D bar chart (phase 2), drawn on the plane so it can tilt with it. */
+.chart2d { position: absolute; inset: 0; }
+.c2-title { position: absolute; right: 22px; top: 26px; text-align: right; }
+.c2-title b { display: block; font-size: 18px; color: var(--ink); }
+.c2-title small { font-size: 11px; color: var(--muted); letter-spacing: .12em; text-transform: uppercase; font-family: var(--mono); }
+.bar2d { position: absolute; width: 62px; left: calc(var(--x) - 31px); top: calc(350px - var(--h)); height: var(--h); }
+.bar2d .fill {
+  position: absolute; inset: 0; display: flex; flex-direction: column-reverse;
+  border-radius: 7px 7px 2px 2px; overflow: hidden; transform-origin: 50% 100%; will-change: transform;
+}
+.bar2d .seg { flex: var(--f) 1 0; }
+.bar2d .val { position: absolute; left: 50%; top: -30px; font-size: 17px; font-weight: 600; white-space: nowrap; transform: translateX(-50%); }
+.bar2d .lbl { position: absolute; top: calc(100% + 14px); left: 50%; transform: translateX(-50%); white-space: nowrap; text-align: center; font-size: 12px; color: var(--muted); }
+.bar2d .lbl small { display: block; margin-top: 4px; font-family: var(--mono); font-size: 10px; color: var(--dim); }
+.m0 .seg { background: linear-gradient(to top, rgba(0,229,255,.55), var(--cyan)); }
+.m0 .val { color: var(--cyan); }
+.m1 .seg.a { background: var(--lime); } .m1 .seg.b { background: rgba(212,255,0,.5); }
+.m1 .val { color: var(--lime); }
+.m2 .seg.a { background: var(--coral); } .m2 .seg.b { background: rgba(255,90,95,.68); } .m2 .seg.c { background: rgba(255,90,95,.4); }
+.m2 .val { color: var(--coral); }
+.m3 .seg { background: linear-gradient(to top, rgba(169,184,207,.45), var(--slate)); }
+.m3 .val { color: var(--slate); }
+
+/* 3D prisms (phase 3+). Built at 20×20 footprint, 100 tall, then scale3d'd. */
+.prism { position: absolute; left: 0; top: 0; width: 20px; height: 20px; transform-style: preserve-3d; transform-origin: 0 0 0; visibility: hidden; --c: var(--cyan); }
+.prism.m1 { --c: var(--lime); } .prism.m2 { --c: var(--coral); } .prism.m3 { --c: var(--slate); }
+.prism i { position: absolute; display: block; }
+.prism .top {
+  left: 0; top: 0; width: 20px; height: 20px; transform: translateZ(100px);
+  background: color-mix(in srgb, var(--c) 86%, #fff);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--c) 65%, transparent);
+}
+.prism .front {
+  left: 0; top: -80px; width: 20px; height: 100px; transform-origin: 50% 100%; transform: rotateX(-90deg);
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--c) 80%, #0B0F17), color-mix(in srgb, var(--c) 28%, #0B0F17));
+}
+.prism .side {
+  left: -100px; top: 0; width: 100px; height: 20px; transform-origin: 100% 50%; transform: rotateY(90deg);
+  background: linear-gradient(to right, color-mix(in srgb, var(--c) 52%, #0B0F17), color-mix(in srgb, var(--c) 16%, #0B0F17));
+}
+.prism .shadow { left: 0; top: 0; width: 20px; height: 20px; transform: translate3d(5px, -7px, .5px); background: rgba(0,0,0,.4); box-shadow: 0 0 10px 4px rgba(0,0,0,.35); border-radius: 2px; }
+
+.mlabel { position: absolute; top: 362px; width: 40px; margin-left: -20px; text-align: center; font-size: 11px; color: var(--muted); }
+
+/* Trend wall: an SVG standing upright on the baseline (rotateX(-90deg)). */
+.wall { position: absolute; left: 0; top: 151px; width: 640px; height: 200px; transform-origin: 50% 100%; transform: rotateX(-90deg); }
+.wall svg { display: block; overflow: visible; }
+.trend { fill: none; stroke: var(--lime); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.trend-glow { fill: none; stroke: var(--lime); stroke-width: 9; stroke-linecap: round; opacity: .18; }
+.node { fill: #0B0F17; stroke: var(--lime); stroke-width: 2; }
+.drop { stroke: rgba(212,255,0,.45); stroke-width: 1.2; stroke-dasharray: 3 4; }
+
+/* ---------- 2D overlay (scoreboard, tags, HUD cards, KPI) -------------------- */
+.overlay { position: absolute; inset: 0; perspective: 900px; pointer-events: none; }
+.overlay > * { position: absolute; left: 0; top: 0; will-change: transform, opacity; }
+
+.sb {
+  width: 300px; padding: 12px 14px 12px;
+  border-radius: 16px; border: 1px solid var(--stroke);
+  background: linear-gradient(180deg, rgba(23,30,45,.92), rgba(14,19,30,.92));
+  box-shadow: 0 24px 60px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.06);
+  transform-origin: 50% 50%;
+}
+.sb-head, .sb-foot { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); }
+.sb-head .live { color: var(--coral); }
+.sb-head .live::before { content: "● "; }
+.sb-row { display: grid; grid-template-columns: 14px 1fr 34px 66px; align-items: center; height: 40px; }
+.sb-row + .sb-row { border-top: 1px solid rgba(255,255,255,.06); }
+.sb-row .name { font-size: 15px; font-weight: 600; }
+.sb-row .g { font-size: 20px; text-align: center; color: var(--muted); }
+.sb-row .pt {
+  height: 30px; border-radius: 8px; background: rgba(255,255,255,.06);
+  display: grid; place-items: center; font-size: 18px; font-weight: 600; will-change: transform;
+}
+.sb-row .pt.game { background: var(--lime); color: #0B0F17; font-size: 13px; letter-spacing: .08em; }
+.srv { width: 8px; height: 8px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 10px var(--lime); animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { transform: scale(.6); opacity: .55; } }
+.sb-head { margin-bottom: 4px; }
+.sb-foot { margin-top: 8px; }
+.sb-foot b { color: var(--lime); font-weight: 600; }
+
+.tag {
+  padding: 6px 10px 6px 9px; border-radius: 999px; white-space: nowrap;
+  font-family: var(--mono); font-size: 12px; letter-spacing: .02em;
+  border: 1px solid color-mix(in srgb, var(--t) 55%, transparent);
+  background: color-mix(in srgb, var(--t) 14%, rgba(11,15,23,.85));
+  color: var(--t); display: flex; align-items: center; gap: 7px; opacity: 0;
+}
+.tag::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--t); }
+
+.hud, .kpi {
+  width: 196px; padding: 12px 14px; border-radius: 14px;
+  background: var(--glass); border: 1px solid var(--stroke);
+  -webkit-backdrop-filter: blur(12px) saturate(140%); backdrop-filter: blur(12px) saturate(140%);
+  box-shadow: 0 18px 40px rgba(0,0,0,.35); opacity: 0;
+}
+.hud-k { font-family: var(--mono); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-bottom: 9px; }
+.stack { display: flex; height: 8px; border-radius: 4px; overflow: hidden; gap: 2px; }
+.stack i { display: block; width: var(--w); background: var(--c); }
+.hud-legend { margin-top: 8px; display: grid; gap: 3px; font-size: 11px; color: var(--muted); }
+.hud-legend b { color: var(--ink); font-weight: 600; float: right; }
+.hrow { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; font-size: 11.5px; color: var(--muted); }
+.hrow b { color: var(--ink); font-weight: 600; }
+.hbar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: rgba(255,255,255,.07); margin-bottom: 7px; }
+.hbar i { display: block; height: 100%; width: var(--w); border-radius: 3px; background: var(--c); }
+.big { display: flex; align-items: baseline; gap: 8px; }
+.big b { font-size: 30px; font-weight: 650; color: var(--lime); }
+.big span { font-size: 11.5px; color: var(--muted); line-height: 1.3; }
+
+.kpi { width: 210px; }
+.kpi-row { display: flex; align-items: baseline; gap: 4px; }
+.kpi-val { font-size: 40px; font-weight: 650; color: var(--lime); display: inline-block; transform-origin: 0 80%; will-change: transform; }
+.kpi-unit { font-size: 20px; color: var(--lime); }
+.kpi-delta { margin-left: auto; font-size: 13px; color: var(--cyan); }
+.kpi-sub { margin-top: 2px; font-size: 11px; color: var(--muted); }
+.kpi-win { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--stroke); display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); opacity: 0; }
+.kpi-win b { color: var(--lime); }
+
+.steps { display: flex; gap: 6px; list-style: none; }
+.steps li {
+  font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase;
+  padding: 5px 9px; border-radius: 999px; border: 1px solid rgba(255,255,255,.08); color: var(--dim);
+  transition: color .3s ease, border-color .3s ease, background-color .3s ease;
+}
+.steps li.on { color: #0B0F17; background: var(--lime); border-color: var(--lime); }
+.steps li.done { color: var(--muted); }
+
+/* Replay / pause controls */
+.controls { position: absolute; right: 4px; bottom: 4px; z-index: 4; display: flex; gap: 6px; }
+.ctrl {
+  width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--stroke);
+  background: rgba(17,23,35,.7); color: var(--muted); cursor: pointer;
+  display: grid; place-items: center; transition: color .2s ease, border-color .2s ease;
+}
+.ctrl:hover { color: var(--ink); border-color: rgba(255,255,255,.3); }
+.ctrl svg { width: 14px; height: 14px; fill: currentColor; }
+.ctrl .i-play { display: none; }
+.ctrl[aria-pressed="true"] .i-play { display: block; }
+.ctrl[aria-pressed="true"] .i-pause { display: none; }
+
+/* ---------- Download / CTA bar --------------------------------------------- */
+.cta-bar { border-top: 1px solid var(--stroke); border-bottom: 1px solid var(--stroke); background: linear-gradient(180deg, var(--bg-2), var(--bg)); }
+.cta-wrap { max-width: 1240px; margin: 0 auto; padding: 22px 28px; display: flex; align-items: center; justify-content: space-between; gap: 18px 28px; flex-wrap: wrap; }
+.cta-copy b { display: block; font-size: 17px; letter-spacing: -.01em; }
+.cta-copy span { font-size: 13.5px; color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; }
+.chips li { font-size: 12.5px; color: #B7C2D3; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--stroke); background: rgba(255,255,255,.025); }
+.chips li::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--lime); margin-right: 8px; vertical-align: 1px; }
+
+/* ---------- Responsive ------------------------------------------------------ */
+@media (max-width: 899px) {
+  .hero { min-height: 0; }
+  .hero-grid { grid-template-columns: 1fr; padding-bottom: 40px; }
+  .stage { order: -1; height: min(76vw, 470px); }
+  .copy { max-width: none; }
+  .nav-links { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .srv { animation: none; }
+  .btn, .steps li { transition: none; }
+}
+</style>
+</head>
+<body>
+
+<section class="hero" id="hero">
+  <nav class="nav" aria-label="Main">
+    <a class="brand" href="/">
+      <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="12" fill="#D4FF00"/><path d="M3.5 8.5c5 2.5 5 6.5 0 9M22.5 8.5c-5 2.5-5 6.5 0 9" fill="none" stroke="#0B0F17" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <span>Baseline Metrics</span>
+    </a>
+    <div class="nav-links"><a href="#features">Features</a><a href="/support/">Support</a><a href="/privacy/">Privacy</a></div>
+  </nav>
+
+  <div class="hero-grid" id="heroGrid">
+    <!-- Lockup. Visible without JavaScript; the script hides it during the very
+         first play-through on wide screens and reveals it at the end. -->
+    <div class="copy" id="copy">
+      <p class="eyebrow"><i></i>Built by players, for players</p>
+      <h1>Every Point <em>Tells a Story.</em></h1>
+      <p class="sub">Point-by-point tennis tracking, live scoring, and multi-match trend analytics—from phone or watch.</p>
+      <div class="ctas">
+        <a class="btn primary" href="/play/">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.8v12.4c0 .6.7 1 1.2.7l10.3-6.2c.5-.3.5-1.1 0-1.4L4.2 1.1C3.7.8 3 1.2 3 1.8z" fill="currentColor"/></svg>
+          Get it on Google Play
+        </a>
+        <a class="btn ghost" href="#features">Explore Player Trends</a>
+      </div>
+      <p class="fine">Free to download · Android phone + Wear OS watch · No account needed</p>
+    </div>
+
+    <div class="stage" id="stage">
+      <div class="stage-inner" id="stageInner" role="img" aria-label="Animated demo: a live tennis scoreboard becomes set statistics, then a 3D chart of eight matches with a rising first-serve trend line.">
+
+        <!-- 3D world -->
+        <div class="camera" id="camera">
+          <div class="plane" id="plane">
+            <div class="floor" id="floor"></div>
+            <svg class="court" id="court" viewBox="0 0 600 300">
+              <path d="M10 230V-40M590 230V-40M72 230V-40M528 230V-40M72 50H528M300 50V-40M300 230v-9"/>
+              <path class="base" d="M10 230H590"/>
+            </svg>
+
+            <div class="chart2d" id="chart2d">
+              <div class="c2-title"><b class="num">SET 1 · 6–4</b><small>Rivera · match telemetry</small></div>
+              <div class="bar2d m0" style="--x:140px;--h:143px"><div class="fill"><i class="seg" style="--f:1"></i></div><b class="val num">58%</b><span class="lbl">1st Serve %</span></div>
+              <div class="bar2d m1" style="--x:260px;--h:98px"><div class="fill"><i class="seg a" style="--f:9"></i><i class="seg b" style="--f:5"></i></div><b class="val num">0</b><span class="lbl">Winners<small>FH 9 · BH 5</small></span></div>
+              <div class="bar2d m2" style="--x:380px;--h:63px"><div class="fill"><i class="seg a" style="--f:4"></i><i class="seg b" style="--f:3"></i><i class="seg c" style="--f:2"></i></div><b class="val num">0</b><span class="lbl">Unforced Errors<small>Net 4 · Wide 3 · Long 2</small></span></div>
+              <div class="bar2d m3" style="--x:500px;--h:77px"><div class="fill"><i class="seg" style="--f:1"></i></div><b class="val num">0</b><span class="lbl">Unreturned Serves</span></div>
+            </div>
+
+            <div class="prisms" id="prisms"></div>
+            <div id="mlabels"></div>
+
+            <div class="wall" id="wall">
+              <svg width="640" height="200" viewBox="0 0 640 200">
+                <path class="trend-glow" id="trendGlow"/>
+                <path class="trend" id="trend"/>
+                <g id="nodes"></g>
+                <line class="drop" id="drop" x1="0" y1="0" x2="0" y2="200"/>
+                <circle id="dotHalo" r="11" fill="#D4FF00" opacity=".22"/>
+                <circle id="dot" r="5" fill="#D4FF00"/>
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2D overlay -->
+        <div class="overlay" id="overlay">
+          <div class="sb" id="sb">
+            <div class="sb-head"><span>Set 1 · Game 10</span><span class="live">Live</span></div>
+            <div class="sb-row"><i class="srv"></i><span class="name">A. Rivera</span><span class="g num" id="g1">5</span><span class="pt num" id="p1">0</span></div>
+            <div class="sb-row"><span></span><span class="name">J. Chen</span><span class="g num" id="g2">4</span><span class="pt num" id="p2">0</span></div>
+            <div class="sb-foot"><span id="sbFoot">Rivera serving</span><span class="num" id="sbClock">1st serve</span></div>
+          </div>
+
+          <div class="tag" style="--t:var(--lime)">Ace</div>
+          <div class="tag" style="--t:var(--cyan)">1st Serve In</div>
+          <div class="tag" style="--t:var(--coral)">Unforced Error · Net</div>
+          <div class="tag" style="--t:var(--cyan)">Forehand Winner</div>
+          <div class="tag" style="--t:var(--slate)">Rally: 9 shots</div>
+
+          <div class="hud" id="hudA">
+            <p class="hud-k">Rally length</p>
+            <div class="stack"><i style="--w:52%;--c:var(--cyan)"></i><i style="--w:31%;--c:rgba(0,229,255,.55)"></i><i style="--w:17%;--c:rgba(0,229,255,.28)"></i></div>
+            <div class="hud-legend num"><span>Short 0–4 <b>52%</b></span><span>Med 5–8 <b>31%</b></span><span>Long 9+ <b>17%</b></span></div>
+          </div>
+          <div class="hud" id="hudB">
+            <p class="hud-k">Shot breakdown</p>
+            <div class="hrow"><span>Groundstrokes</span><b class="num">81%</b><div class="hbar"><i style="--w:81%;--c:var(--lime)"></i></div>
+              <span>Volleys</span><b class="num">19%</b><div class="hbar"><i style="--w:19%;--c:var(--cyan)"></i></div></div>
+          </div>
+          <div class="hud" id="hudC">
+            <p class="hud-k">Double faults</p>
+            <div class="big"><b class="num">−42%</b><span>over last<br>5 matches</span></div>
+            <svg width="168" height="26" viewBox="0 0 168 26" style="display:block;margin-top:8px"><polyline points="2,6 36,9 70,7 104,15 138,18 166,21" fill="none" stroke="#FF5A5F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".8"/><circle cx="166" cy="21" r="3" fill="#D4FF00"/></svg>
+          </div>
+
+          <div class="kpi" id="kpi">
+            <p class="hud-k">Trend · 1st serve %</p>
+            <div class="kpi-row"><span class="kpi-val num" id="kpiVal">61</span><span class="kpi-unit num">%</span><span class="kpi-delta num" id="kpiDelta">+0</span></div>
+            <p class="kpi-sub num" id="kpiSub">Match 1 of 8</p>
+            <div class="kpi-win" id="kpiWin"><span>Win rate, last 8</span><b class="num">+18%</b></div>
+          </div>
+
+          <ol class="steps" id="steps"><li>Point</li><li>Set</li><li>Match</li><li>Matches 1–8</li><li>Trends</li></ol>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button class="ctrl" id="btnPause" type="button" aria-pressed="false" aria-label="Pause animation">
+          <svg class="i-pause" viewBox="0 0 14 14" aria-hidden="true"><rect x="2.5" y="1.5" width="3" height="11" rx="1"/><rect x="8.5" y="1.5" width="3" height="11" rx="1"/></svg>
+          <svg class="i-play" viewBox="0 0 14 14" aria-hidden="true"><path d="M3.5 1.8v10.4c0 .5.6.8 1 .5l8-5.2c.4-.3.4-.8 0-1.1l-8-5.2c-.4-.2-1 .1-1 .6z"/></svg>
+        </button>
+        <button class="ctrl" id="btnReplay" type="button" aria-label="Replay animation">
+          <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2.2V.6L4.2 3 7 5.4V3.8a3.6 3.6 0 1 1-3.6 3.6H1.8A5.2 5.2 0 1 0 7 2.2z"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="cta-bar" id="features">
+  <div class="cta-wrap">
+    <div class="cta-copy"><b>Track your next match point by point.</b><span>Free on Google Play, with a Wear OS companion for scoring from the wrist.</span></div>
+    <ul class="chips"><li>Live scoring</li><li>Shot &amp; error tagging</li><li>Player Trends</li><li>Wear OS companion</li><li>Works offline</li></ul>
+    <a class="btn primary" href="/play/">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.8v12.4c0 .6.7 1 1.2.7l10.3-6.2c.5-.3.5-1.1 0-1.4L4.2 1.1C3.7.8 3 1.2 3 1.8z" fill="currentColor"/></svg>
+      Get it on Google Play
+    </a>
+  </div>
+</section>
+
+<script>
+/* ==========================================================================
+   Timeline engine
+   One clock `t` (seconds, 0 → LOOP) drives a pure render(t) function, so any
+   moment can be shown exactly (pause, replay, reduced motion, debugging via
+   window.BaselineHero.seek(seconds)).
+
+   Phase 1  0.0 – 3.0   Live scoreboard: 0-0 → GAME, accelerating
+   Phase 2  3.0 – 6.0   Scoreboard docks; 2D set chart grows (Set 1: 6-4)
+   Phase 3  6.0 – 10.5  Plane tilts into 3D, bars extrude, 1 set → match → 8 matches
+   Phase 4 10.5 – 14.0  Trend line + tracer dot over the matches; lockup
+   ========================================================================== */
+(() => {
+  'use strict';
+
+  const LOOP = 14;
+  const W = 640, H = 440;            // stage design size
+  const ROW_FRONT = 350;             // y of the baseline the bars stand on
+  const DEPTH = 14;                  // prism depth (y extent) in 3D
+
+  /* ---------- small math kit ---------- */
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+  const seg = (t, a, b) => clamp((t - a) / (b - a));
+  const lerp = (a, b, p) => a + (b - a) * p;
+  const ease = {
+    outCubic: p => 1 - Math.pow(1 - p, 3),
+    inOutCubic: p => (p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2),
+    outBack: p => { const c1 = 1.5, c3 = c1 + 1; return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2); },
+    outExpo: p => (p >= 1 ? 1 : 1 - Math.pow(2, -10 * p)),
+  };
+  // Fade window: 0 before a, 1 between a+f and b-f, 0 after b.
+  const win = (t, a, b, f = .35) => Math.min(seg(t, a, a + f), 1 - seg(t, b - f, b));
+
+  /* ---------- write-only-if-changed DOM helpers ---------- */
+  const $ = (s, r = document) => r.querySelector(s);
+  const setTf = (el, v) => { if (el._tf !== v) { el.style.transform = v; el._tf = v; } };
+  const setOp = (el, v) => { v = Math.round(v * 1000) / 1000; if (el._op !== v) { el.style.opacity = v; el._op = v; } };
+  const setTx = (el, v) => { v = String(v); if (el._tx !== v) { el.textContent = v; el._tx = v; } };
+  const setCls = (el, c, on) => { if (el.classList.contains(c) !== on) el.classList.toggle(c, on); };
+
+  /* ---------- the data the animation tells ---------- */
+  // Phase 1: one service game, accelerating. Times in seconds.
+  const POINTS = [
+    { t: 0.00, p1: '0',    p2: '0'  },
+    { t: 0.95, p1: '15',   p2: '0',  tag: 0 },   // Ace
+    { t: 1.55, p1: '30',   p2: '0',  tag: 1 },   // 1st Serve In
+    { t: 1.98, p1: '30',   p2: '15', tag: 2 },   // Unforced Error · Net
+    { t: 2.32, p1: '40',   p2: '15', tag: 3 },   // Forehand Winner
+    { t: 2.56, p1: '40',   p2: '30', tag: 4 },   // Rally: 9 shots
+    { t: 2.76, p1: 'GAME', p2: '',   game: true },
+  ];
+  const TAG_POS = [[486, 112], [152, 108], [492, 300], [140, 296], [320, 338]];
+
+  // Phase 2: Set 1 totals. Phase 3/4: full-match totals for matches 1–8.
+  const SET1 = { serve: 68, winners: 14, ue: 9, unret: 11 };
+  const MATCHES = {
+    serve:   [61, 62, 64, 63, 67, 71, 72, 74],
+    winners: [26, 24, 28, 27, 30, 29, 33, 34],
+    ue:      [17, 19, 15, 16, 13, 12, 11,  9],
+    unret:   [19, 17, 20, 18, 22, 21, 24, 25],
+  };
+  const METRICS = ['serve', 'winners', 'ue', 'unret'];
+  const H3D = { serve: v => v * 1.6, winners: v => v * 3.2, ue: v => v * 3.2, unret: v => v * 3.2 };
+
+  // 2D layout (phase 2) and final 3D layout (8 grouped clusters).
+  const L2 = { centers: [140, 260, 380, 500], w: 62 };
+  const L3 = { barW: 12, gap: 3, spacing: 64 };
+  const clusterW = 4 * L3.barW + 3 * L3.gap;
+  const x0 = W / 2 - (7 * L3.spacing + clusterW) / 2;
+  const finalX = (c, i) => x0 + c * L3.spacing + i * (L3.barW + L3.gap) + L3.barW / 2;
+
+  /* ---------- element refs ---------- */
+  const hero = $('#hero'), heroGrid = $('#heroGrid'), copy = $('#copy'), stage = $('#stage');
+  const stageInner = $('#stageInner'), camera = $('#camera'), plane = $('#plane');
+  const floor = $('#floor'), court = $('#court'), chart2d = $('#chart2d'), wall = $('#wall');
+  const sb = $('#sb'), p1 = $('#p1'), p2 = $('#p2'), g1 = $('#g1'), sbFoot = $('#sbFoot'), sbClock = $('#sbClock');
+  const tags = [...document.querySelectorAll('.tag')];
+  const huds = [
+    { el: $('#hudA'), x: 426, y: 20,  z: 150, a: 7.5, b: 9.7 },
+    { el: $('#hudB'), x: 14,  y: 22,  z: 60,  a: 8.3, b: 10.3 },
+    { el: $('#hudC'), x: 430, y: 250, z: 210, a: 9.1, b: 10.9 },
+  ];
+  const kpi = $('#kpi'), kpiVal = $('#kpiVal'), kpiDelta = $('#kpiDelta'), kpiSub = $('#kpiSub'), kpiWin = $('#kpiWin');
+  const steps = [...document.querySelectorAll('#steps li')], stepsEl = $('#steps');
+  const bars2d = [...document.querySelectorAll('.bar2d')].map(el => ({
+    el, fill: $('.fill', el), val: $('.val', el), h: parseFloat(el.style.getPropertyValue('--h')),
+  }));
+  const copyItems = [...copy.children];
+  const btnPause = $('#btnPause'), btnReplay = $('#btnReplay');
+
+  /* ---------- build the 32 prisms + match labels ---------- */
+  const prismLayer = $('#prisms');
+  const prisms = [];
+  for (let c = 0; c < 8; c++) {
+    for (let i = 0; i < 4; i++) {
+      const el = document.createElement('div');
+      el.className = 'prism m' + i;
+      el.innerHTML = '<i class="shadow"></i><i class="side"></i><i class="front"></i><i class="top"></i>';
+      prismLayer.appendChild(el);
+      prisms.push({ el, c, i, key: METRICS[i] });
+    }
+  }
+  const mlabels = [];
+  for (let c = 0; c < 8; c++) {
+    const el = document.createElement('span');
+    el.className = 'mlabel num';
+    el.textContent = 'M' + (c + 1);
+    el.style.left = (finalX(c, 0) + clusterW / 2 - L3.barW / 2) + 'px';
+    $('#mlabels').appendChild(el);
+    mlabels.push(el);
+  }
+
+  /* ---------- trend line: smooth curve through the 1st-serve prism tops ---------- */
+  const nodePts = MATCHES.serve.map((v, c) => [finalX(c, 0), 200 - (H3D.serve(v) + 9)]);
+  const catmull = pts => {                       // Catmull-Rom → cubic Bézier
+    let d = `M${pts[0][0]},${pts[0][1]}`;
+    for (let k = 0; k < pts.length - 1; k++) {
+      const p0 = pts[k - 1] || pts[k], p1_ = pts[k], p2_ = pts[k + 1], p3 = pts[k + 2] || p2_;
+      const c1 = [p1_[0] + (p2_[0] - p0[0]) / 6, p1_[1] + (p2_[1] - p0[1]) / 6];
+      const c2 = [p2_[0] - (p3[0] - p1_[0]) / 6, p2_[1] - (p3[1] - p1_[1]) / 6];
+      d += ` C${c1[0]},${c1[1]} ${c2[0]},${c2[1]} ${p2_[0]},${p2_[1]}`;
+    }
+    return d;
+  };
+  const trend = $('#trend'), trendGlow = $('#trendGlow');
+  const dPath = catmull(nodePts);
+  trend.setAttribute('d', dPath);
+  trendGlow.setAttribute('d', dPath);
+  const LEN = trend.getTotalLength();
+  [trend, trendGlow].forEach(p => { p.style.strokeDasharray = LEN; p.style.strokeDashoffset = LEN; });
+  const nodesG = $('#nodes');
+  const nodes = nodePts.map(([x, y]) => {
+    const n = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    n.setAttribute('cx', x); n.setAttribute('cy', y); n.setAttribute('r', 4);
+    n.setAttribute('class', 'node'); n.style.opacity = 0;
+    nodesG.appendChild(n);
+    return n;
+  });
+  // Where along the curve each node sits (x is monotonic, so sample by x).
+  const nodeFrac = nodePts.map(([nx]) => {
+    let lo = 0, hi = LEN;
+    for (let k = 0; k < 22; k++) { const mid = (lo + hi) / 2; if (trend.getPointAtLength(mid).x < nx) lo = mid; else hi = mid; }
+    return hi / LEN;
+  });
+  const dot = $('#dot'), dotHalo = $('#dotHalo'), drop = $('#drop');
+
+  /* ---------- layout measurement (scale-to-fit + intro centring) ---------- */
+  let fit = 1, centerDx = 0, isWide = true;
+  const mqWide = matchMedia('(min-width: 900px)');
+  function measure() {
+    isWide = mqWide.matches;
+    fit = Math.min(stage.clientWidth / W, stage.clientHeight / H);
+    // Horizontal distance that puts the stage in the middle of the hero.
+    centerDx = isWide ? heroGrid.clientWidth / 2 - (stage.offsetLeft + stage.offsetWidth / 2) : 0;
+    stageInner._tf = null; stage._tf = null;
+    if (!isWide) copyItems.forEach(el => { el.style.opacity = ''; el.style.transform = ''; el._op = el._tf = undefined; });
+  }
+
+  /* ---------- state ---------- */
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let t = 0, playing = !reduceMotion, onScreen = true, lockupDone = reduceMotion, last = null;
+  if (reduceMotion) t = 12.95;                    // a composed, fully-built frame
+  let mx = 0, my = 0, tmx = 0, tmy = 0;           // mouse parallax (current, target)
+  let lastKpi = -1, kpiBumpAt = -10, stepIdx = -1;
+
+  /* ======================================================================
+     render(t): everything on screen as a function of time
+     ====================================================================== */
+  function render(t) {
+    // Whole-stage fade in at the start of a loop and out at the end.
+    const stageOp = seg(t, 0, .3) * (1 - seg(t, 13.35, 13.95));
+    setOp(stageInner, reduceMotion && !playing ? 1 : stageOp);
+    setTf(stageInner, `scale(${fit})`);
+
+    /* --- lockup: on the first play-through the stage starts centred, then
+           slides right while the headline/buttons arrive (wide screens only). */
+    if (isWide) {
+      const L = lockupDone ? 1 : ease.inOutCubic(seg(t, 10.9, 12.1));
+      setTf(stage, `translate3d(${(centerDx * (1 - L)).toFixed(1)}px,0,0)`);
+      copyItems.forEach((el, i) => {
+        const p = lockupDone ? 1 : ease.outCubic(seg(t, 11.2 + i * .12, 11.9 + i * .12));
+        setOp(el, p);
+        setTf(el, `translate3d(0,${((1 - p) * 18).toFixed(1)}px,0)`);
+      });
+      if (!lockupDone && t >= 12.5) lockupDone = true;
+    } else {
+      setTf(stage, 'none');
+    }
+
+    /* ---------------- Phase 1: scoreboard ---------------- */
+    let pi = 0;
+    for (let k = 0; k < POINTS.length; k++) if (t >= POINTS[k].t) pi = k;
+    const P = POINTS[pi], prev = POINTS[Math.max(0, pi - 1)];
+    setTx(p1, P.p1); setTx(p2, P.p2);
+    setCls(p1, 'game', !!P.game);
+    setTx(g1, t >= 2.76 ? 6 : 5);
+    setTx(sbFoot, t >= 2.76 ? 'Set 1 → Rivera 6–4' : 'Rivera serving');
+    setTx(sbClock, t >= 2.76 ? '' : (P.p1 === '30' && P.p2 === '15' ? '2nd serve' : '1st serve'));
+    const since = t - P.t, bump = pi > 0 ? 1 + .22 * (1 - ease.outCubic(seg(since, 0, .3))) : 1;
+    const ptsFade = 1 - seg(t, 3.1, 3.4);
+    setTf(p1, `scale(${P.p1 !== prev.p1 ? bump : 1})`);
+    setTf(p2, `scale(${P.p2 !== prev.p2 ? bump : 1})`);
+    setOp(p1, ptsFade); setOp(p2, ptsFade);
+
+    // Centre (phase 1) → dock top-left (phase 2) → fade before the 3D build.
+    const dock = ease.inOutCubic(seg(t, 3.0, 3.6));
+    const sbS = lerp(1.22, .62, dock) * lerp(.92, 1, ease.outBack(seg(t, 0, .45)));
+    const sbW = 300, sbH = sb.offsetHeight || 140;
+    const cx = lerp(320, 18 + sbW * .62 / 2, dock), cy = lerp(206, 16 + sbH * .62 / 2, dock);
+    setTf(sb, `translate3d(${(cx - sbW / 2).toFixed(1)}px,${(cy - sbH / 2).toFixed(1)}px,0) scale(${sbS.toFixed(4)})`);
+    setOp(sb, seg(t, 0, .3) * (1 - seg(t, 6.3, 6.9)));
+
+    // Micro-tags pop in on key points and float away.
+    POINTS.forEach(pt => {
+      if (pt.tag === undefined) return;
+      const el = tags[pt.tag], [x, y] = TAG_POS[pt.tag], a = t - pt.t;
+      const life = 1.05;
+      if (a < 0 || a > life) { setOp(el, 0); return; }
+      const s = lerp(.6, 1, ease.outBack(seg(a, 0, .25)));
+      setOp(el, seg(a, 0, .12) * (1 - seg(a, .75, life)));
+      setTf(el, `translate3d(${x}px,${(y - 16 * ease.outCubic(seg(a, 0, life))).toFixed(1)}px,0) translate(-50%,-50%) scale(${s.toFixed(3)})`);
+    });
+
+    /* ---------------- Phase 2: 2D set chart ---------------- */
+    const collapse = ease.inOutCubic(seg(t, 6.1, 6.9));      // flat bars fold into prisms
+    setOp(chart2d, seg(t, 3.2, 3.6) * (1 - seg(t, 6.15, 6.6)));
+    const servePct = Math.round(lerp(58, 68, ease.outCubic(seg(t, 3.6, 5.2))));
+    const vals = [servePct, Math.round(14 * ease.outCubic(seg(t, 3.75, 5.0))), Math.round(9 * ease.outCubic(seg(t, 3.9, 5.1))), Math.round(11 * ease.outCubic(seg(t, 4.05, 5.2)))];
+    bars2d.forEach((b, i) => {
+      const grow = ease.outCubic(seg(t, 3.45 + i * .15, 4.6 + i * .15));
+      let s = grow * (i === 0 ? servePct / 68 : 1);
+      s *= 1 - collapse * .98;
+      setTf(b.fill, `scaleY(${Math.max(s, .001).toFixed(4)})`);
+      setTf(b.val, `translate(-50%,${(b.h * (1 - s)).toFixed(1)}px)`);
+      setTx(b.val, i === 0 ? vals[0] + '%' : vals[i]);
+    });
+
+    /* ---------------- Phase 3: tilt, extrude, expand ---------------- */
+    const k = ease.inOutCubic(seg(t, 6.0, 7.4));             // 2D → 3D tilt
+    const extrude = ease.outCubic(seg(t, 6.2, 7.3));         // cluster 1 rises
+    const toMatch = ease.inOutCubic(seg(t, 7.3, 8.0));       // Set 1 → full match 1
+    const comp = ease.inOutCubic(seg(t, 7.6, 9.3));          // re-layout into 8 clusters
+    const zoom = lerp(1, 1.06, k) * lerp(1, .93, ease.inOutCubic(seg(t, 7.8, 9.8)));
+    const drift = ease.inOutCubic(seg(t, 7.4, 14));          // slow camera pan
+    const rx = 52 * k, rz = -18 * k - 5 * drift;
+    const panX = lerp(0, 46, k) - 92 * drift, panY = lerp(0, -70, k);
+    setTf(plane, `rotateX(${rx.toFixed(3)}deg) rotateZ(${rz.toFixed(3)}deg) scale(${zoom.toFixed(4)}) translate3d(${panX.toFixed(2)}px,${panY.toFixed(2)}px,0)`);
+    setOp(floor, lerp(.35, 1, k));
+    setOp(court, lerp(.3, 1, k));
+
+    prisms.forEach(p => {
+      let cx, w, h;
+      if (p.c === 0) {
+        cx = lerp(L2.centers[p.i], finalX(0, p.i), comp);
+        w = lerp(L2.w, L3.barW, comp);
+        h = lerp(H3D[p.key](SET1[p.key]), H3D[p.key](MATCHES[p.key][0]), toMatch) * extrude;
+      } else {
+        cx = finalX(p.c, p.i); w = L3.barW;
+        const start = 8.05 + (p.c - 1) * .24 + p.i * .045;
+        h = H3D[p.key](MATCHES[p.key][p.c]) * Math.max(0, ease.outBack(seg(t, start, start + .55)));
+      }
+      const visible = h > .4;
+      if (p.el._vis !== visible) { p.el.style.visibility = visible ? 'visible' : 'hidden'; p.el._vis = visible; }
+      if (visible) setTf(p.el, `translate3d(${(cx - w / 2).toFixed(2)}px,${ROW_FRONT - DEPTH}px,0) scale3d(${(w / 20).toFixed(4)},${DEPTH / 20},${(h / 100).toFixed(4)})`);
+    });
+    mlabels.forEach((el, c) => setOp(el, c === 0 ? seg(t, 7.6, 8.1) : seg(t, 8.25 + (c - 1) * .24, 8.6 + (c - 1) * .24)));
+
+    // Glass HUD cards at staggered depths, nudged by the mouse in proportion to depth.
+    huds.forEach(hd => {
+      const o = win(t, hd.a, hd.b);
+      setOp(hd.el, o);
+      const lift = (1 - ease.outCubic(seg(t, hd.a, hd.a + .5))) * 14;
+      setTf(hd.el, `translate3d(${(hd.x + mx * hd.z * .05).toFixed(1)}px,${(hd.y + lift + my * hd.z * .035).toFixed(1)}px,${hd.z * .25}px)`);
+    });
+
+    /* ---------------- Phase 4: trend line + tracer ---------------- */
+    setOp(wall, seg(t, 10.3, 10.6));
+    const draw = ease.inOutCubic(seg(t, 10.6, 12.8));
+    const off = (LEN * (1 - draw)).toFixed(1);
+    if (trend._off !== off) { trend.style.strokeDashoffset = off; trendGlow.style.strokeDashoffset = off; trend._off = off; }
+    const pt = trend.getPointAtLength(LEN * draw);
+    const dotOn = t >= 10.5 ? 1 : 0;
+    dot.setAttribute('transform', `translate(${pt.x.toFixed(1)} ${pt.y.toFixed(1)})`);
+    dotHalo.setAttribute('transform', `translate(${pt.x.toFixed(1)} ${pt.y.toFixed(1)}) scale(${(1 + .25 * Math.sin(t * 7)).toFixed(3)})`);
+    drop.setAttribute('x1', pt.x.toFixed(1)); drop.setAttribute('x2', pt.x.toFixed(1)); drop.setAttribute('y1', pt.y.toFixed(1));
+    setOp(dot, dotOn); setOp(dotHalo, dotOn * .9); setOp(drop, dotOn);
+    let passed = 0;
+    nodeFrac.forEach((f, i) => { const on = t >= 10.5 && draw >= f - .002; if (on) passed = i + 1; setOp(nodes[i], on ? 1 : 0); });
+
+    setOp(kpi, win(t, 10.35, 13.4, .4));
+    setTf(kpi, `translate3d(18px,${(16 + (1 - ease.outCubic(seg(t, 10.35, 10.8))) * 12).toFixed(1)}px,0)`);
+    const ki = Math.max(0, passed - 1);
+    if (ki !== lastKpi) { lastKpi = ki; kpiBumpAt = t; }
+    setTx(kpiVal, MATCHES.serve[ki]);
+    setTx(kpiDelta, '+' + (MATCHES.serve[ki] - MATCHES.serve[0]) + ' pts');
+    setTx(kpiSub, `Match ${ki + 1} of 8`);
+    setTf(kpiVal, `scale(${(1 + .12 * (1 - ease.outCubic(seg(t - kpiBumpAt, 0, .35)))).toFixed(3)})`);
+    setOp(kpiWin, seg(t, 12.6, 13.0));
+
+    /* --- step pills --- */
+    const si = t < 3 ? 0 : t < 7.3 ? 1 : t < 8.05 ? 2 : t < 10.4 ? 3 : 4;
+    if (si !== stepIdx) { stepIdx = si; steps.forEach((li, i) => { setCls(li, 'on', i === si); setCls(li, 'done', i < si); }); }
+    setTf(stepsEl, 'translate3d(16px,412px,0)');
+
+    /* --- mouse parallax on the 3D camera, once the world is 3D --- */
+    const pw = seg(t, 6.0, 7.0);
+    setTf(camera, `rotateX(${(-my * 5 * pw).toFixed(3)}deg) rotateY(${(mx * 7 * pw).toFixed(3)}deg)`);
+  }
+
+  /* ======================================================================
+     Clock
+     ====================================================================== */
+  function frame(now) {
+    const dt = last == null ? 0 : Math.min(.05, (now - last) / 1000);
+    last = now;
+    if (onScreen && !document.hidden) {
+      if (playing) {
+        t += dt;
+        if (t >= LOOP) { t -= LOOP; lockupDone = true; }
+      }
+      mx += (tmx - mx) * .08; my += (tmy - my) * .08;
+      render(t);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- controls & listeners ---------- */
+  function setPlaying(on) {
+    playing = on;
+    btnPause.setAttribute('aria-pressed', String(!on));
+    btnPause.setAttribute('aria-label', on ? 'Pause animation' : 'Play animation');
+  }
+  btnPause.addEventListener('click', () => setPlaying(!playing));
+  btnReplay.addEventListener('click', () => { t = 0; setPlaying(true); });
+  // Anyone tabbing into the hidden lockup gets it immediately.
+  copy.addEventListener('focusin', () => { lockupDone = true; });
+
+  hero.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse') return;
+    const r = stage.getBoundingClientRect();
+    tmx = clamp(((e.clientX - r.left) / r.width) * 2 - 1, -1, 1);
+    tmy = clamp(((e.clientY - r.top) / r.height) * 2 - 1, -1, 1);
+  });
+  hero.addEventListener('pointerleave', () => { tmx = 0; tmy = 0; });
+
+  new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; last = null; }).observe(stage);
+  addEventListener('resize', measure);
+  mqWide.addEventListener('change', measure);
+
+  measure();
+  if (reduceMotion) setPlaying(false);
+  // Freeze on a given moment for review screenshots: hero.html#t=7.5
+  const hashT = /(?:^#|&)t=([\d.]+)/.exec(location.hash);
+  if (hashT) { t = clamp(parseFloat(hashT[1]), 0, LOOP - .001); lockupDone = t >= 12.5; setPlaying(false); }
+  render(t);
+  requestAnimationFrame(frame);
+
+  // Handy for tuning: BaselineHero.seek(7.5); BaselineHero.pause();
+  window.BaselineHero = { seek: s => { t = clamp(s, 0, LOOP - .001); render(t); }, pause: () => setPlaying(false), play: () => setPlaying(true) };
+})();
+</script>
+</body>
+</html>
